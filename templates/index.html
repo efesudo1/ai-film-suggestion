@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Yapay Zeka Destekli Film Önerisi</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="hero">
+        <div class="hero__content">
+            <p class="eyebrow">AI destekli film arama</p>
+            <h1>Seçeneklerden birini seç, kısa sorulara cevap ver, anında film önerisi al.</h1>
+            <p class="lede">IMDB suggestion API + scikit-learn eşleştirmesi ile yalnızca uzun metraj filmler sıralanır.</p>
+        </div>
+    </header>
+
+    <main class="layout" data-active-mode="{{ form_data.mode }}">
+        <section class="panel panel--form">
+            <form method="POST" novalidate>
+                <fieldset class="mode-switch">
+                    <legend>Öneri yöntemi</legend>
+                    <label class="mode-card">
+                        <input type="radio" name="mode" value="structured" {% if form_data.mode == 'structured' %}checked{% endif %}>
+                        <span>Listem hazır</span>
+                        <small>Tür, oyuncu ve en sevdiğin filmleri gir.</small>
+                    </label>
+                    <label class="mode-card">
+                        <input type="radio" name="mode" value="review" {% if form_data.mode == 'review' %}checked{% endif %}>
+                        <span>Hikaye anlat</span>
+                        <small>Kısa açıklama yaz, yapay zeka yorum benzerliği kursun.</small>
+                    </label>
+                </fieldset>
+
+                <div class="form-section form-section--structured">
+                    <h2>Tür + oyuncu yöntemi</h2>
+                    <label for="genre">İzlemek istediğin film türü</label>
+                    <input type="text" id="genre" name="genre" placeholder="Örn: Bilim Kurgu" value="{{ form_data.genre }}">
+
+                    <div class="group">
+                        <h3>Üç oyuncu adı</h3>
+                        <input type="text" name="actor1" placeholder="Oyuncu 1" value="{{ form_data.actors[0] }}">
+                        <input type="text" name="actor2" placeholder="Oyuncu 2" value="{{ form_data.actors[1] }}">
+                        <input type="text" name="actor3" placeholder="Oyuncu 3" value="{{ form_data.actors[2] }}">
+                    </div>
+
+                    <div class="group">
+                        <h3>Üç favori film</h3>
+                        <input type="text" name="film1" placeholder="Film 1" value="{{ form_data.films[0] }}">
+                        <input type="text" name="film2" placeholder="Film 2" value="{{ form_data.films[1] }}">
+                        <input type="text" name="film3" placeholder="Film 3" value="{{ form_data.films[2] }}">
+                    </div>
+                </div>
+
+                <div class="form-section form-section--review">
+                    <h2>Açıklama yöntemi</h2>
+                    <label for="review_genre">Hangi türde film arıyorsun?</label>
+                    <input type="text" id="review_genre" name="review_genre" placeholder="Örn: psikolojik gerilim" value="{{ form_data.review_genre }}">
+
+                    <label for="review_text">Duygularını ve beklentini yaz</label>
+                    <textarea id="review_text" name="review_text" rows="5" placeholder="Örn: Gerçek olaylardan uyarlanan, temposu yavaş ama gerilimi yüksek filmler arıyorum.">{{ form_data.review_text }}</textarea>
+                    <p class="hint">Metinden anahtar kelimeler çıkarılır, IMDB yorumlarıyla eşleştirilir.</p>
+                </div>
+
+                <button type="submit">Yapay zekadan öneri iste</button>
+
+                {% if error_message %}
+                <p class="notice notice--error">{{ error_message }}</p>
+                {% endif %}
+
+                {% if actor_feedback %}
+                <p class="notice notice--info">
+                    Şu oyuncular için seçtiğiniz türde film bulunamadı: {{ actor_feedback|join(', ') }}
+                </p>
+                {% endif %}
+
+                {% if review_keywords %}
+                <p class="notice notice--info">
+                    Açıklamadan yakalanan anahtar kelimeler: {{ review_keywords|join(', ') }}
+                </p>
+                {% endif %}
+            </form>
+        </section>
+
+        <section class="panel panel--results">
+            <div class="panel__header">
+                <h2>Öneriler</h2>
+                <p>IMDB suggestion API’den gelen filmler TF‑IDF + kosinüs benzerliği ile sıralanır.</p>
+            </div>
+
+            {% if recommendations %}
+                <div class="grid">
+                    {% for movie in recommendations %}
+                    <article class="card">
+                        {% if movie.poster %}
+                        <img src="{{ movie.poster }}" alt="{{ movie.title }} afişi" loading="lazy">
+                        {% endif %}
+                        <div>
+                            <h3>{{ movie.title }}</h3>
+                            <p class="meta">
+                                {{ movie.year or "Yıl bilinmiyor" }} • 
+                                {{ movie.genres|join(', ') if movie.genres else "Tür bilgisi yok" }}
+                            </p>
+                            <p class="stars">{{ movie.stars }}</p>
+                            <a href="https://www.imdb.com/title/{{ movie.imdb_id }}/" target="_blank" rel="noopener" class="link">
+                                IMDB sayfası
+                            </a>
+                        </div>
+                    </article>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="placeholder">Bir yöntem seçip formu doldurun, sonuçlar burada listelenecek.</p>
+            {% endif %}
+        </section>
+    </main>
+
+    <footer class="footer">
+        <small>Flask · scikit-learn · TextBlob · IMDB Suggestion API · 2025</small>
+    </footer>
+
+    <script>
+        const layout = document.querySelector(".layout");
+        const modeInputs = document.querySelectorAll('input[name="mode"]');
+
+        modeInputs.forEach((input) => {
+            input.addEventListener("change", () => {
+                layout?.setAttribute("data-active-mode", input.value);
+            });
+        });
+    </script>
+</body>
+</html>
+
+
